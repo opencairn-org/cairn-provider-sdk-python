@@ -34,13 +34,13 @@ carries the wheel the release workflow built, signed and attested; depend on it:
 
 ```toml
 [project]
-dependencies = ["cairn-provider-sdk>=0.7.1,<0.8"]
+dependencies = ["cairn-provider-sdk>=0.7.2,<0.8"]
 
 [tool.uv.sources]
-cairn-provider-sdk = { url = "https://github.com/opencairn-org/cairn-provider-sdk-python/releases/download/v0.7.1/cairn_provider_sdk-0.7.1-py3-none-any.whl" }
+cairn-provider-sdk = { url = "https://github.com/opencairn-org/cairn-provider-sdk-python/releases/download/v0.7.2/cairn_provider_sdk-0.7.2-py3-none-any.whl" }
 ```
 
-`uv lock` records the wheel's hash. A git source (`{ git = "…", tag = "v0.7.1" }`)
+`uv lock` records the wheel's hash. A git source (`{ git = "…", tag = "v0.7.2" }`)
 works too but needs git wherever the worker is built.
 
 Python 3.14; runtime dependencies are `nats-py`, `protobuf` and `requests`.

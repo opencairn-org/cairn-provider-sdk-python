@@ -8,6 +8,12 @@ major.minor tracks cairn-core. Dates are ISO-8601.
 
 ## [Unreleased]
 
+## [0.7.2] — 2026-12-11
+
+Drop-in for 0.7.1, works with any core 0.7. Waiting out a rate limit no longer
+uses up a job's retries, found while fixing
+[opencairn-org/cairn-core#299](https://github.com/opencairn-org/cairn-core/issues/299).
+
 ### Fixed
 - `Worker`: deliveries deferred by `RetryLaterError` or `ParserTooOldError` no
   longer spend the `MAX_DELIVERIES` failure budget. JetStream's delivery count
