@@ -19,6 +19,7 @@ import contextlib
 import json
 import logging
 import signal
+from collections import OrderedDict
 from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -48,6 +49,10 @@ from .webhooks import WebhookEvent, WebhookVerifyRequest, WebhookVerifyResponse
 log = logging.getLogger("cairn.sdk")
 
 Manifest = Mapping[str, Any] | Callable[[], Mapping[str, Any]]
+# A JetStream message across its redeliveries: (stream, consumer, stream
+# sequence, store time). The store time keeps a recreated stream that reuses
+# sequence numbers from inheriting a stale count.
+MsgKey = tuple[str, str, int, datetime | None]
 
 
 @dataclass
@@ -79,8 +84,25 @@ WebhookVerifyHandler = Callable[[WebhookVerifyRequest], Awaitable[WebhookVerifyR
 
 class Worker:
     # A job that keeps failing (activity gone upstream, unmappable payload)
-    # is terminated after this many deliveries instead of NAK-looping forever.
+    # is terminated after this many failed deliveries instead of NAK-looping
+    # forever. Deliveries deferred by RetryLaterError or ParserTooOldError do
+    # not count.
     MAX_DELIVERIES = 5
+    # A job still asking to retry later this long after core published it
+    # gives up. Measured from the stream's store time, which every delivery
+    # and every pool instance sees alike; a delivery count would end a busy
+    # rate-limit bucket's sub-second retries within minutes. None disables it.
+    MAX_DEFER_AGE_S: float | None = 24 * 3600
+    # ...and only once it has been delivered this often: a job that merely sat
+    # queued past the age (pool down, long backlog) still gets to wait. Raw
+    # deliveries, so every instance agrees.
+    MIN_DEFER_DELIVERIES = 10
+    # JetStream's num_delivered counts every redelivery and a NAK cannot carry
+    # a header, so deferrals are remembered in memory per message, LRU-bounded.
+    # Deferrals this instance did not see (restart, another pool instance)
+    # fall back to the raw count, i.e. the old behaviour: never fewer retries
+    # than before, but with several instances the protection is partial.
+    DEFERRED_MEMORY = 10_000
     # Re-parse jobs handed back as parser_too_old: give a newer instance about
     # 35 minutes to join the pool before telling core.
     PARSER_TOO_OLD_ATTEMPTS = 10
@@ -115,6 +137,7 @@ class Worker:
         self._oauth_exchange_fn: OAuthExchangeHandler | None = None
         self._webhook_event_fn: WebhookEventHandler | None = None
         self._webhook_verify_fn: WebhookVerifyHandler | None = None
+        self._deferred: OrderedDict[MsgKey, int] = OrderedDict()
         self.tokens = TokenSource(self, refresh)
 
     # --- registration (before run) ---
@@ -359,39 +382,87 @@ class Worker:
             for m, hb in zip(msgs, heartbeats, strict=True):
                 try:
                     await self._settle(subject, m, handler)
+                except Exception as e:  # noqa: BLE001 — keep consuming; AckWait redelivers it
+                    log.error("settling a message on %s failed, left for redelivery: %s", subject, e)
                 finally:
                     hb.cancel()
 
     async def _settle(self, subject: str, m: Msg, handler: Handler) -> None:
         deliveries = m.metadata.num_delivered or 1
+        key = _msg_key(m)
         job = Job(subject=m.subject or subject, body=m.data, delivered=deliveries, headers=dict(m.headers or {}))
         try:
             await handler(job)
             await m.ack()
+            self._forget(key)
         except TerminalJobError as e:
             log.error("handler error on %s (terminal): %s", subject, e)
-            await self.publish_failure(subject, m.data, e)
-            await m.term()
+            await self._give_up(subject, m, key, e)
         except ParserTooOldError as e:
             # Rolling upgrade: a newer instance of the pool takes it. Does
             # not count as a failure until the back-off window is over.
             if deliveries >= self.PARSER_TOO_OLD_ATTEMPTS:
                 log.error("handler error on %s (parser too old, giving up): %s", subject, e)
-                await self.publish_failure(subject, m.data, e)
-                await m.term()
+                await self._give_up(subject, m, key, e)
             else:
-                await m.nak(delay=min(30 * 2 ** (deliveries - 1), 600))
+                await self._defer(m, key, min(30 * 2 ** (deliveries - 1), 600))
         except RetryLaterError as e:
-            log.info("handler on %s asks for retry in %.0fs: %s", subject, e.delay_s, e.reason)
-            await m.nak(delay=e.delay_s)
-        except Exception as e:  # noqa: BLE001
-            if deliveries >= self.MAX_DELIVERIES:
-                log.error("handler error on %s (delivery %d, terminating): %s", subject, deliveries, e)
-                await self.publish_failure(subject, m.data, e)
-                await m.term()
+            age = _age_s(m)
+            if (
+                self.MAX_DEFER_AGE_S is not None
+                and age is not None
+                and age >= self.MAX_DEFER_AGE_S
+                and deliveries >= self.MIN_DEFER_DELIVERIES
+            ):
+                log.error("handler on %s still asks for retry %.0fs after publish, terminating: %s", subject, age, e)
+                await self._give_up(
+                    subject, m, key, _RetryLaterExhausted(f"still retrying after {age:.0f}s: {e.reason}")
+                )
             else:
-                log.error("handler error on %s (delivery %d/%d): %s", subject, deliveries, self.MAX_DELIVERIES, e)
+                log.info("handler on %s asks for retry in %.0fs: %s", subject, e.delay_s, e.reason)
+                await self._defer(m, key, e.delay_s)
+        except Exception as e:  # noqa: BLE001
+            failures = max(1, deliveries - self._touch(key))
+            if failures >= self.MAX_DELIVERIES:
+                log.error(
+                    "handler error on %s (failure %d, delivery %d, terminating): %s", subject, failures, deliveries, e
+                )
+                await self._give_up(subject, m, key, e)
+            else:
+                log.error(
+                    "handler error on %s (failure %d/%d, delivery %d): %s",
+                    subject,
+                    failures,
+                    self.MAX_DELIVERIES,
+                    deliveries,
+                    e,
+                )
                 await m.nak(delay=self.NAK_DELAY_S)
+
+    def _touch(self, key: MsgKey | None) -> int:
+        """The message's remembered deferrals, marking it recently used."""
+        if key is None or key not in self._deferred:
+            return 0
+        self._deferred.move_to_end(key)
+        return self._deferred[key]
+
+    async def _defer(self, m: Msg, key: MsgKey | None, delay_s: float) -> None:
+        """NAK without spending the failure budget."""
+        if key is not None:
+            self._deferred[key] = self._deferred.get(key, 0) + 1
+            self._deferred.move_to_end(key)
+            while len(self._deferred) > self.DEFERRED_MEMORY:
+                self._deferred.popitem(last=False)
+        await m.nak(delay=delay_s)
+
+    async def _give_up(self, subject: str, m: Msg, key: MsgKey | None, err: Exception) -> None:
+        await self.publish_failure(subject, m.data, err)
+        await m.term()
+        self._forget(key)
+
+    def _forget(self, key: MsgKey | None) -> None:
+        if key is not None:
+            self._deferred.pop(key, None)
 
     # --- results ---
     def job_result(self, events: Iterable[w.WorkerEvent] = ()) -> w.JobResult:
@@ -445,8 +516,8 @@ class Worker:
         if not ext_id:
             return
         jr = self.job_result()
-        setattr(jr.error, "class", w.ERROR_CLASS_WORKER_BUG)
-        jr.error.code = getattr(err, "code", type(err).__name__)
+        setattr(jr.error, "class", getattr(err, "error_class", w.ERROR_CLASS_WORKER_BUG))
+        jr.error.code = str(getattr(err, "code", None) or type(err).__name__)
         jr.error.message = str(err)[:500]
         jr.failed_ref.user_id = str(job.get("user_id") or "")
         jr.failed_ref.provider = self.identity.provider
@@ -515,6 +586,35 @@ class Worker:
     async def rate_limiter(self, capacities: Mapping[str, int], **kw: Any) -> RateLimiter:
         """A limiter over core's cairn_rate_limits bucket."""
         return RateLimiter(await self._js.key_value(C.RATE_LIMITS_KV), capacities, **kw)
+
+
+class _RetryLaterExhausted(Exception):
+    """A job that kept asking to retry later past Worker.MAX_DEFER_AGE_S."""
+
+    code = "retry_later_exhausted"
+    error_class = w.ERROR_CLASS_RATE_LIMITED
+
+
+def _store_time(m: Msg) -> datetime | None:
+    ts = getattr(m.metadata, "timestamp", None)
+    if not isinstance(ts, datetime):
+        return None
+    return ts if ts.tzinfo else ts.replace(tzinfo=UTC)
+
+
+def _age_s(m: Msg) -> float | None:
+    """Seconds since the stream stored the message; None when unknown."""
+    ts = _store_time(m)
+    return None if ts is None else (datetime.now(UTC) - ts).total_seconds()
+
+
+def _msg_key(m: Msg) -> MsgKey | None:
+    """The message's identity across redeliveries; None when the metadata has no stream sequence."""
+    md = m.metadata
+    seq = getattr(getattr(md, "sequence", None), "stream", 0)
+    if not seq:
+        return None
+    return (str(getattr(md, "stream", "")), str(getattr(md, "consumer", "")), int(seq), _store_time(m))
 
 
 def _required[T](fn: T | None) -> T:

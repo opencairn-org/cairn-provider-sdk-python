@@ -4,7 +4,7 @@ responders, results, failure envelopes, release check and run() wiring."""
 import asyncio
 import base64
 import json
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any, cast
 
 import nats
@@ -140,6 +140,193 @@ def test_parser_too_old_backs_off_then_gives_up() -> None:
     assert failure.error.code == "parser_too_old"
 
 
+def redeliver(wk: Worker, handler: Any, deliveries: int, *, seq: int = 7, stored: datetime | None = None) -> list[str]:
+    """Settle the same stream message `deliveries` times; the last settlement of each."""
+
+    async def run() -> list[str]:
+        out = []
+        for n in range(1, deliveries + 1):
+            m = FakeMsg(b'{"ext_id": "7"}', n, stream_seq=seq, timestamp=stored)
+            await wk._settle(FETCH, cast(Any, m), handler)
+            out.append(m.settled[-1])
+        return out
+
+    return asyncio.run(run())
+
+
+def test_retry_later_does_not_spend_the_failure_budget() -> None:
+    wk, js = worker()
+    deferrals = 6
+    seen: list[int] = []
+
+    async def handler(job: Job) -> None:
+        seen.append(job.delivered)
+        if job.delivered <= deferrals:
+            raise RetryLaterError(900, "login lockout")
+        raise RuntimeError("flaky")
+
+    settled = redeliver(wk, handler, deferrals + wk.MAX_DELIVERIES, stored=datetime.now(UTC))
+    assert settled[:deferrals] == ["nak:900"] * deferrals
+    # MAX_DELIVERIES real failures: retried until the last one, then terminated.
+    assert settled[deferrals:] == [f"nak:{wk.NAK_DELAY_S}"] * (wk.MAX_DELIVERIES - 1) + ["term"]
+    assert seen == list(range(1, deferrals + wk.MAX_DELIVERIES + 1))  # job.delivered stays raw
+    assert len(results(js, RESULT)) == 1
+    assert wk._deferred == {}  # forgotten once settled for good
+
+
+def test_parser_too_old_does_not_spend_the_failure_budget() -> None:
+    wk, _ = worker()
+
+    async def handler(job: Job) -> None:
+        if job.delivered <= 3:
+            raise ParserTooOldError("newer parser needed")
+        raise RuntimeError("flaky")
+
+    settled = redeliver(wk, handler, 3 + wk.MAX_DELIVERIES)
+    assert settled[3:] == [f"nak:{wk.NAK_DELAY_S}"] * (wk.MAX_DELIVERIES - 1) + ["term"]
+
+
+def test_failure_budget_counts_raw_deliveries_without_deferrals() -> None:
+    wk, _ = worker()
+
+    async def handler(job: Job) -> None:
+        raise RuntimeError("boom")
+
+    settled = redeliver(wk, handler, wk.MAX_DELIVERIES)
+    assert settled == [f"nak:{wk.NAK_DELAY_S}"] * (wk.MAX_DELIVERIES - 1) + ["term"]
+
+
+def test_deferrals_unknown_to_this_instance_count_as_failures() -> None:
+    # Restarted, or the earlier deliveries went to another pool instance.
+    wk, _ = worker()
+
+    async def handler(job: Job) -> None:
+        raise RuntimeError("boom")
+
+    async def run() -> list[str]:
+        m = FakeMsg(b'{"ext_id": "7"}', wk.MAX_DELIVERIES + 3, stream_seq=7)
+        await wk._settle(FETCH, cast(Any, m), handler)
+        untracked = FakeMsg(b'{"ext_id": "7"}', wk.MAX_DELIVERIES)  # no stream sequence
+        await wk._settle(FETCH, cast(Any, untracked), handler)
+        return m.settled + untracked.settled
+
+    assert asyncio.run(run()) == ["term", "term"]
+
+
+def test_sub_second_retry_later_is_not_capped_by_count() -> None:
+    # A busy rate-limit bucket answers 0.05 s waits; only the age cap ends them.
+    wk, _ = worker()
+
+    async def handler(job: Job) -> None:
+        raise RetryLaterError(0.05, "bucket busy")
+
+    assert set(redeliver(wk, handler, 500, stored=datetime.now(UTC))) == {"nak:0.05"}
+
+
+def test_retry_later_gives_up_past_the_age_cap() -> None:
+    wk, js = worker()
+    assert wk.MAX_DEFER_AGE_S is not None
+
+    async def handler(job: Job) -> None:
+        raise RetryLaterError(900, "login lockout")
+
+    floor = wk.MIN_DEFER_DELIVERIES
+    old = datetime.now(UTC) - timedelta(seconds=wk.MAX_DEFER_AGE_S + 60)
+    # Queued past the age (pool down): it still waits until it has been deferring.
+    assert redeliver(wk, handler, floor, stored=old) == ["nak:900"] * (floor - 1) + ["term"]
+    (failure,) = results(js, RESULT)
+    assert failure.error.code == "retry_later_exhausted"
+    assert getattr(failure.error, "class") == w.ERROR_CLASS_RATE_LIMITED
+    assert "login lockout" in failure.error.message
+    assert wk._deferred == {}
+    # A store time without a zone is UTC.
+    naive = old.replace(tzinfo=None)
+    assert redeliver(wk, handler, floor, stored=naive)[-1] == "term"
+
+
+def test_young_job_is_not_capped_however_often_it_defers() -> None:
+    wk, _ = worker()
+
+    async def handler(job: Job) -> None:
+        raise RetryLaterError(5)
+
+    young = datetime.now(UTC) - timedelta(hours=1)
+    assert set(redeliver(wk, handler, wk.MIN_DEFER_DELIVERIES * 3, stored=young)) == {"nak:5"}
+
+
+def test_age_cap_spares_failures_and_unknown_store_times() -> None:
+    wk, _ = worker()
+    old = datetime.now(UTC) - timedelta(days=30)
+
+    async def flaky(job: Job) -> None:
+        raise RuntimeError("flaky")
+
+    async def later(job: Job) -> None:
+        raise RetryLaterError(5)
+
+    # Failures stay on the MAX_DELIVERIES budget whatever the age.
+    assert redeliver(wk, flaky, 1, stored=old) == [f"nak:{wk.NAK_DELAY_S}"]
+    floor = wk.MIN_DEFER_DELIVERIES
+    assert redeliver(wk, later, floor, seq=8)[-1] == "nak:5"  # no store time: no age cap
+    wk.MAX_DEFER_AGE_S = None
+    assert redeliver(wk, later, floor, seq=9, stored=old)[-1] == "nak:5"
+
+
+def test_recreated_stream_does_not_inherit_deferrals() -> None:
+    wk, _ = worker()
+    before = datetime.now(UTC) - timedelta(hours=1)
+
+    async def later(job: Job) -> None:
+        raise RetryLaterError(5)
+
+    async def flaky(job: Job) -> None:
+        raise RuntimeError("flaky")
+
+    redeliver(wk, later, wk.MAX_DELIVERIES - 1, stored=before)
+    # Same sequence number, another message: its deliveries are all failures.
+    assert redeliver(wk, flaky, wk.MAX_DELIVERIES, stored=datetime.now(UTC))[-1] == "term"
+
+
+def test_deferral_memory_is_bounded_least_recently_used() -> None:
+    wk, _ = worker()
+    wk.DEFERRED_MEMORY = 2
+
+    async def handler(job: Job) -> None:
+        if job.delivered == 2:
+            raise RuntimeError("flaky")
+        raise RetryLaterError(5)
+
+    async def run() -> None:
+        for seq, n in ((1, 1), (2, 1), (1, 2), (3, 1)):
+            await wk._settle(FETCH, cast(Any, FakeMsg(b"{}", n, stream_seq=seq)), handler)
+
+    asyncio.run(run())
+    # The failure touched message 1, so message 2 is evicted first.
+    assert [k[2] for k in wk._deferred] == [1, 3]
+
+
+def test_consume_survives_a_failing_settlement() -> None:
+    class NakFails(FakeMsg):
+        async def nak(self, delay: float | None = None) -> None:
+            raise ConnectionError("connection lost")
+
+    wk, js = worker()
+    broken = NakFails(b"{}")
+    ok = FakeMsg(b'{"ok": true}')
+    js.psub = FakePullSub([[broken, ok]], wk.stop)
+
+    async def handler(job: Job) -> None:
+        if not job.data.get("ok"):
+            raise RuntimeError("boom")
+
+    async def run() -> None:
+        wk.ACK_EXTEND_S = 0
+        await wk._consume(FETCH, "fetch", handler)
+
+    asyncio.run(run())  # returns once drained instead of raising
+    assert ok.settled[-1] == "ack"
+
+
 def test_ack_extension_heartbeats_until_cancelled() -> None:
     wk, _ = worker()
     m = FakeMsg(b"{}")
@@ -217,6 +404,20 @@ def test_failure_envelope_needs_a_job_with_ext_id(body: bytes) -> None:
     wk, js = worker()
     asyncio.run(wk.publish_failure(FETCH, body, RuntimeError("x")))
     assert js.published == []
+
+
+def test_failure_envelope_stringifies_a_numeric_code() -> None:
+    class HTTPError(Exception):
+        code = 404
+
+    wk, js = worker()
+
+    async def handler(job: Job) -> None:
+        raise HTTPError("gone")
+
+    assert redeliver(wk, handler, wk.MAX_DELIVERIES)[-1] == "term"
+    (env,) = results(js, RESULT)
+    assert (env.error.code, env.error.message) == ("404", "gone")
 
 
 def test_failure_publish_errors_are_swallowed() -> None:
