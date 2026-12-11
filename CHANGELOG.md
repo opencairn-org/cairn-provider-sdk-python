@@ -8,6 +8,34 @@ major.minor tracks cairn-core. Dates are ISO-8601.
 
 ## [Unreleased]
 
+### Fixed
+- `Worker`: deliveries deferred by `RetryLaterError` or `ParserTooOldError` no
+  longer spend the `MAX_DELIVERIES` failure budget. JetStream's delivery count
+  includes them, so a job that waited out a rate limit was terminated on its
+  first transient error afterwards. Each instance remembers the deferrals it
+  saw, in memory and LRU-bounded (`DEFERRED_MEMORY`). Deferrals it did not see
+  (after a restart, or handled by another replica) fall back to the raw
+  count, the old behaviour, so with several replicas the protection is
+  partial. `Job.delivered` is unchanged: the raw delivery count.
+- `Worker`: an exception while settling a message (a failed `nak`, `term` or
+  failure publish) no longer ends that job kind's consumer; it is logged and
+  the message is redelivered after AckWait.
+- `Worker.publish_failure`: an exception whose `code` is not a string (an
+  HTTP status, say) no longer breaks the envelope and leaves the job
+  redelivering forever; the code is stringified.
+
+### Added
+- `Worker.MAX_DEFER_AGE_S` (default 24 h, `None` disables it) and
+  `MIN_DEFER_DELIVERIES` (default 10): a job still raising `RetryLaterError`
+  this long after core published it, and delivered at least this often, is
+  terminated with a `retry_later_exhausted` failure envelope of class
+  rate-limited, so it no longer circulates forever. A job that only sat
+  queued past the age still waits. Age and count come from the stream (store
+  time, delivery count), the same on every replica; failures stay on
+  `MAX_DELIVERIES`.
+- `FakeMsg` takes `stream_seq`, `stream`, `consumer` and `timestamp` to model
+  redeliveries of one message.
+
 ## [0.7.1] — 2026-11-06
 
 First release, extracted from cairn-provider-garmin 0.7.0. Implements the

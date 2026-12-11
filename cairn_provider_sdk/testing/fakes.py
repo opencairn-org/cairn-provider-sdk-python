@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime
 from types import SimpleNamespace
 from typing import Any, cast
 
@@ -86,12 +87,29 @@ class FakeMsg:
     """A JetStream message that records how it was settled."""
 
     def __init__(
-        self, data: bytes, num_delivered: int = 1, subject: str = "", headers: dict[str, str] | None = None
+        self,
+        data: bytes,
+        num_delivered: int = 1,
+        subject: str = "",
+        headers: dict[str, str] | None = None,
+        *,
+        stream_seq: int = 0,
+        stream: str = "CAIRN_JOBS",
+        consumer: str = "",
+        timestamp: datetime | None = None,
     ) -> None:
         self.data = data
         self.subject = subject
         self.headers = headers
-        self.metadata = SimpleNamespace(num_delivered=num_delivered)
+        # stream_seq identifies the message across redeliveries; 0 means untracked.
+        # timestamp is the stream's store time; None means no age cap.
+        self.metadata = SimpleNamespace(
+            num_delivered=num_delivered,
+            sequence=SimpleNamespace(stream=stream_seq, consumer=0),
+            stream=stream,
+            consumer=consumer,
+            timestamp=timestamp,
+        )
         self.settled: list[str] = []
 
     async def ack(self) -> None:

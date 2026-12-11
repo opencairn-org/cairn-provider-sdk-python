@@ -62,15 +62,25 @@ worker.on_discover(discover)
 ```
 
 A handler receives a `Job` (`job.data` is the parsed JSON body, `job.delivered`
-the delivery count) and settles it by how it returns:
+the raw JetStream delivery count, deferrals included) and settles it by how it
+returns:
 
 | Handler outcome | Settlement |
 |---|---|
 | returns | ack |
 | raises `TerminalJobError` | failure envelope published, term |
 | raises `ParserTooOldError` | nak with growing delay; failure + term after 10 deliveries |
-| raises `RetryLaterError(delay_s)` | nak with that delay (rate limits) |
-| raises anything else | nak after 60 s; failure + term after 5 deliveries |
+| raises `RetryLaterError(delay_s)` | nak with that delay (rate limits); failure + term once 24 h after publish and 10 deliveries |
+| raises anything else | nak after 60 s; failure + term after 5 failed deliveries |
+
+Deliveries deferred by `RetryLaterError` or `ParserTooOldError` do not spend
+the five-failure budget. Each instance remembers the deferrals it saw, in
+memory, so after a restart, or for deferrals another replica handled, they
+count as failures again. `Worker.MAX_DEFER_AGE_S` (default 24 h, `None` to
+disable) ends a job that is still asking to retry later that long after core
+published it, with a `retry_later_exhausted` failure envelope, once it has
+also been delivered `Worker.MIN_DEFER_DELIVERIES` (10) times: a job that only
+sat queued that long still waits.
 
 Every fetched message's ack deadline is extended from arrival until its
 settlement, so slow handlers and queued batch messages never fall into

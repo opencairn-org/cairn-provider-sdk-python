@@ -62,9 +62,15 @@ is the author's guide.
 3. `publish_result` uploads event-carrying results to the blob store and
    publishes a `payload_ref` envelope on `cairn.results.<kind>.<provider>.<pool>`;
    event-free results publish inline. Reconcile results are account-suffixed.
-4. A failing job is NAKed with a delay and terminated after five deliveries
-   with a failure envelope carrying the real error; `parser_too_old` hands a
-   re-parse back to a newer pool instance first.
+4. A failing job is NAKed with a delay and terminated after five failed
+   deliveries with a failure envelope carrying the real error; `parser_too_old`
+   hands a re-parse back to a newer pool instance first. Retry-later and
+   `parser_too_old` deferrals do not count as failures, but each instance
+   remembers only the deferrals it saw, in memory: with several replicas, or
+   after a restart, the others count as failures, so the protection is
+   partial. A job still deferring 24 h after core published it, after at
+   least 10 deliveries (stream store time and delivery count, the same for
+   every replica), is terminated as `retry_later_exhausted`.
 
 ## Decisions
 
