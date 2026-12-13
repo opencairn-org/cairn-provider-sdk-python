@@ -16,6 +16,9 @@
     'customManagers:makefileVersions',
     'customManagers:githubActionsVersions',
   ],
+  // Everything merges by itself once every check is green, majors included.
+  automerge: true,
+  platformAutomerge: false,
 
   // Hook revisions in .pre-commit-config.yaml.
   'pre-commit': {
@@ -43,24 +46,11 @@
       groupName: 'python dependencies (non-major)',
     },
     {
-      description: 'Major Python dependency updates stay individual PRs for explicit review.',
-      matchManagers: ['pep621'],
-      matchUpdateTypes: ['major'],
-      dependencyDashboardApproval: true,
-    },
-    {
       description: 'Python minor bumps (.python-version, requires-python) are one PR, approved explicitly.',
       matchDepNames: ['python'],
       matchUpdateTypes: ['major', 'minor'],
       groupName: 'python toolchain',
       dependencyDashboardApproval: true,
-    },
-    {
-      description: 'GitHub Actions: digest/non-major bumps are low risk behind a green CI gate - automerge once checks pass.',
-      matchManagers: ['github-actions'],
-      matchUpdateTypes: ['minor', 'patch', 'pin', 'digest'],
-      automerge: true,
-      platformAutomerge: true,
     },
   ],
 
