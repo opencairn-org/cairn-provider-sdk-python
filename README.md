@@ -78,6 +78,25 @@ of this worker, with its tests; [docs/writing-a-worker.md](docs/writing-a-worker
 walks through every part of the contract the SDK covers and what a worker
 still owns.
 
+## Before release (lockstep with cairn-core v0.8.0)
+
+cairn-core v0.8.0 adds multisport to the worker contract. A multisport event
+(triathlon, duathlon, brick workout) is one activity per leg: every leg is its
+own `ActivitySourcePayload` with its own external id, and the legs share
+`multisport_group` (any string unique per event and account), with
+`multisport_leg_index` (from 1) and `multisport_leg_count`. The change-over
+between two legs is a payload of the new type `ACTIVITY_TYPE_TRANSITION`.
+The list below is what is left to do before the release that ships in step
+with core v0.8.0.
+
+- [ ] Regenerate the protocol stubs from cairn-core v0.8.0.
+- [ ] State core v0.8.0 as the minimum core version (this README and the
+      release notes).
+- [ ] Add the changes to `CHANGELOG.md`.
+- [ ] Expose `multisport_group`, `multisport_leg_index` and
+      `multisport_leg_count` on the activity payload the SDK builds.
+- [ ] Expose the activity type `ACTIVITY_TYPE_TRANSITION`.
+
 ## Versioning
 
 The SDK's **major.minor tracks cairn-core** ([ADR 0002](docs/adr/0002-release-lockstep-with-core.md),
