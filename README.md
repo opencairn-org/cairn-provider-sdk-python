@@ -34,13 +34,13 @@ carries the wheel the release workflow built, signed and attested; depend on it:
 
 ```toml
 [project]
-dependencies = ["cairn-provider-sdk>=0.7.2,<0.8"]
+dependencies = ["cairn-provider-sdk>=0.8.0,<0.9"]
 
 [tool.uv.sources]
-cairn-provider-sdk = { url = "https://github.com/opencairn-org/cairn-provider-sdk-python/releases/download/v0.7.2/cairn_provider_sdk-0.7.2-py3-none-any.whl" }
+cairn-provider-sdk = { url = "https://github.com/opencairn-org/cairn-provider-sdk-python/releases/download/v0.8.0/cairn_provider_sdk-0.8.0-py3-none-any.whl" }
 ```
 
-`uv lock` records the wheel's hash. A git source (`{ git = "…", tag = "v0.7.2" }`)
+`uv lock` records the wheel's hash. A git source (`{ git = "…", tag = "v0.8.0" }`)
 works too but needs git wherever the worker is built.
 
 Python 3.14; runtime dependencies are `nats-py`, `protobuf` and `requests`.
@@ -81,7 +81,7 @@ still owns.
 ## Versioning
 
 The SDK's **major.minor tracks cairn-core** ([ADR 0002](docs/adr/0002-release-lockstep-with-core.md),
-core's ADR 0005): SDK 0.7.x implements the 0.7 worker contract, and a worker
+core's ADR 0005): SDK 0.8.x implements the 0.8 worker contract, and a worker
 built on it reports a release of the same major.minor. Patch releases are
 free. The public API is checked against the previous tag with `griffe check`
 on every release; a breaking change in the Python API bumps the major.

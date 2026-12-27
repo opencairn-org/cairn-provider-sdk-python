@@ -106,6 +106,13 @@ blob store, a `payload_ref` envelope travels over NATS) and publishes
 event-free results inline. `job_result` stamps name, parser version, package
 and release.
 
+A multisport recording (a triathlon) is one activity per leg since core 0.8:
+publish one activity event per leg, each with its own external id, the same
+`multisport_group` (the provider's id of the whole event), its
+`multisport_leg_index` from 1 and the `multisport_leg_count`. The change-over
+between two legs is a leg of the type `ACTIVITY_TYPE_TRANSITION`.
+`testing.validate_activity` fails a leg whose three fields do not fit.
+
 ### reconcile
 
 List what is new since the watermark inside the bounded window, enqueue
@@ -283,7 +290,7 @@ Integration tests run the real thing:
 from cairn_provider_sdk.testing import FakeCore, NatsServer
 
 with NatsServer() as srv:  # nats-server -js on a free port
-    core = await FakeCore.start(srv.url, provider="acme", release="v0.7.0")  # core's streams, buckets, responders
+    core = await FakeCore.start(srv.url, provider="acme", release="v0.8.0")  # core's streams, buckets, responders
     core.account("acc-1", client_id="me", client_secret="t")
     run = asyncio.create_task(worker.run())
     await core.wait_for_consumers(IDENTITY, ["fetch_source", "reconcile", "parse_blob"])

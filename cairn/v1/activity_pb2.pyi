@@ -39,6 +39,7 @@ class ActivityType(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     ACTIVITY_TYPE_TENNIS: _ClassVar[ActivityType]
     ACTIVITY_TYPE_ELLIPTICAL: _ClassVar[ActivityType]
     ACTIVITY_TYPE_WHEELCHAIR: _ClassVar[ActivityType]
+    ACTIVITY_TYPE_TRANSITION: _ClassVar[ActivityType]
 
 class Discipline(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
@@ -184,6 +185,7 @@ ACTIVITY_TYPE_CLIMB: ActivityType
 ACTIVITY_TYPE_TENNIS: ActivityType
 ACTIVITY_TYPE_ELLIPTICAL: ActivityType
 ACTIVITY_TYPE_WHEELCHAIR: ActivityType
+ACTIVITY_TYPE_TRANSITION: ActivityType
 DISCIPLINE_UNSPECIFIED: Discipline
 DISCIPLINE_RIDE_ROAD: Discipline
 DISCIPLINE_RIDE_MTB: Discipline
@@ -276,7 +278,7 @@ EXPORT_FORMAT_TCX: ExportFormat
 EXPORT_FORMAT_FIT: ExportFormat
 
 class Activity(_message.Message):
-    __slots__ = ("id", "user_id", "type", "discipline", "is_virtual", "is_ebike", "is_commute", "is_race", "custom_subtype", "title", "description", "start_time", "end_time", "elapsed_duration", "moving_duration", "timezone", "summary", "sources", "primary_stream_source_id", "merge_provenance", "merged_at", "created_at", "updated_at", "tags", "gear_id", "privacy", "deleted_at", "start_place", "start_lat", "start_lng", "gear_set_by", "gear_name", "map_image", "map_image_etag", "gear_unset")
+    __slots__ = ("id", "user_id", "type", "discipline", "is_virtual", "is_ebike", "is_commute", "is_race", "custom_subtype", "title", "description", "start_time", "end_time", "elapsed_duration", "moving_duration", "timezone", "summary", "sources", "primary_stream_source_id", "merge_provenance", "merged_at", "created_at", "updated_at", "tags", "gear_id", "privacy", "deleted_at", "start_place", "start_lat", "start_lng", "gear_set_by", "gear_name", "map_image", "map_image_etag", "gear_unset", "multisport")
     class MergeProvenanceEntry(_message.Message):
         __slots__ = ("key", "value")
         KEY_FIELD_NUMBER: _ClassVar[int]
@@ -319,6 +321,7 @@ class Activity(_message.Message):
     MAP_IMAGE_FIELD_NUMBER: _ClassVar[int]
     MAP_IMAGE_ETAG_FIELD_NUMBER: _ClassVar[int]
     GEAR_UNSET_FIELD_NUMBER: _ClassVar[int]
+    MULTISPORT_FIELD_NUMBER: _ClassVar[int]
     id: str
     user_id: str
     type: ActivityType
@@ -354,7 +357,18 @@ class Activity(_message.Message):
     map_image: _common_pb2.ContentUrl
     map_image_etag: str
     gear_unset: bool
-    def __init__(self, id: _Optional[str] = ..., user_id: _Optional[str] = ..., type: _Optional[_Union[ActivityType, str]] = ..., discipline: _Optional[_Union[Discipline, str]] = ..., is_virtual: _Optional[bool] = ..., is_ebike: _Optional[bool] = ..., is_commute: _Optional[bool] = ..., is_race: _Optional[bool] = ..., custom_subtype: _Optional[str] = ..., title: _Optional[str] = ..., description: _Optional[str] = ..., start_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., end_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., elapsed_duration: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., moving_duration: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., timezone: _Optional[str] = ..., summary: _Optional[_Union[ActivitySummary, _Mapping]] = ..., sources: _Optional[_Iterable[_Union[ActivitySource, _Mapping]]] = ..., primary_stream_source_id: _Optional[str] = ..., merge_provenance: _Optional[_Mapping[str, str]] = ..., merged_at: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., created_at: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., updated_at: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., tags: _Optional[_Iterable[str]] = ..., gear_id: _Optional[str] = ..., privacy: _Optional[_Union[Privacy, str]] = ..., deleted_at: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., start_place: _Optional[str] = ..., start_lat: _Optional[float] = ..., start_lng: _Optional[float] = ..., gear_set_by: _Optional[_Union[GearSetBy, str]] = ..., gear_name: _Optional[str] = ..., map_image: _Optional[_Union[_common_pb2.ContentUrl, _Mapping]] = ..., map_image_etag: _Optional[str] = ..., gear_unset: _Optional[bool] = ...) -> None: ...
+    multisport: MultisportRef
+    def __init__(self, id: _Optional[str] = ..., user_id: _Optional[str] = ..., type: _Optional[_Union[ActivityType, str]] = ..., discipline: _Optional[_Union[Discipline, str]] = ..., is_virtual: _Optional[bool] = ..., is_ebike: _Optional[bool] = ..., is_commute: _Optional[bool] = ..., is_race: _Optional[bool] = ..., custom_subtype: _Optional[str] = ..., title: _Optional[str] = ..., description: _Optional[str] = ..., start_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., end_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., elapsed_duration: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., moving_duration: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., timezone: _Optional[str] = ..., summary: _Optional[_Union[ActivitySummary, _Mapping]] = ..., sources: _Optional[_Iterable[_Union[ActivitySource, _Mapping]]] = ..., primary_stream_source_id: _Optional[str] = ..., merge_provenance: _Optional[_Mapping[str, str]] = ..., merged_at: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., created_at: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., updated_at: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., tags: _Optional[_Iterable[str]] = ..., gear_id: _Optional[str] = ..., privacy: _Optional[_Union[Privacy, str]] = ..., deleted_at: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., start_place: _Optional[str] = ..., start_lat: _Optional[float] = ..., start_lng: _Optional[float] = ..., gear_set_by: _Optional[_Union[GearSetBy, str]] = ..., gear_name: _Optional[str] = ..., map_image: _Optional[_Union[_common_pb2.ContentUrl, _Mapping]] = ..., map_image_etag: _Optional[str] = ..., gear_unset: _Optional[bool] = ..., multisport: _Optional[_Union[MultisportRef, _Mapping]] = ...) -> None: ...
+
+class MultisportRef(_message.Message):
+    __slots__ = ("group", "leg_index", "leg_count")
+    GROUP_FIELD_NUMBER: _ClassVar[int]
+    LEG_INDEX_FIELD_NUMBER: _ClassVar[int]
+    LEG_COUNT_FIELD_NUMBER: _ClassVar[int]
+    group: str
+    leg_index: int
+    leg_count: int
+    def __init__(self, group: _Optional[str] = ..., leg_index: _Optional[int] = ..., leg_count: _Optional[int] = ...) -> None: ...
 
 class ActivitySummary(_message.Message):
     __slots__ = ("distance_m", "elevation_gain_m", "elevation_loss_m", "min_elevation_m", "max_elevation_m", "avg_speed_mps", "max_speed_mps", "avg_heart_rate_bpm", "max_heart_rate_bpm", "avg_power_w", "max_power_w", "normalized_power_w", "avg_cadence", "max_cadence", "avg_temperature_c", "min_temperature_c", "max_temperature_c", "calories_kcal", "tss", "intensity_factor", "pool_length_m", "total_strokes")
@@ -447,7 +461,7 @@ class ActivitySource(_message.Message):
     def __init__(self, id: _Optional[str] = ..., activity_id: _Optional[str] = ..., provider: _Optional[str] = ..., external_account_id: _Optional[str] = ..., external_id: _Optional[str] = ..., source_worker_name: _Optional[str] = ..., source_worker_version: _Optional[str] = ..., source_worker_package: _Optional[str] = ..., raw_blob_id: _Optional[str] = ..., raw_content_type: _Optional[str] = ..., raw_size_bytes: _Optional[int] = ..., parsed: _Optional[_Union[ActivitySourcePayload, _Mapping]] = ..., status: _Optional[_Union[ActivitySourceStatus, str]] = ..., status_reason: _Optional[str] = ..., reimport_status: _Optional[_Union[ReimportStatus, str]] = ..., reimport_status_reason: _Optional[str] = ..., imported_at: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., last_reimported_at: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., updated_at: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ...) -> None: ...
 
 class ActivitySourcePayload(_message.Message):
-    __slots__ = ("type", "discipline", "is_virtual", "is_ebike", "provider_native_type", "is_commute", "is_race", "custom_subtype", "title", "description", "start_time", "end_time", "elapsed_duration", "moving_duration", "timezone", "summary", "laps", "stream_summary", "provider_segment_efforts", "provider_best_efforts", "extra", "gear_external_id", "gear_name", "gear_unknown")
+    __slots__ = ("type", "discipline", "is_virtual", "is_ebike", "provider_native_type", "is_commute", "is_race", "custom_subtype", "title", "description", "start_time", "end_time", "elapsed_duration", "moving_duration", "timezone", "summary", "laps", "stream_summary", "provider_segment_efforts", "provider_best_efforts", "extra", "gear_external_id", "gear_name", "gear_unknown", "multisport_group", "multisport_leg_index", "multisport_leg_count")
     class ExtraEntry(_message.Message):
         __slots__ = ("key", "value")
         KEY_FIELD_NUMBER: _ClassVar[int]
@@ -479,6 +493,9 @@ class ActivitySourcePayload(_message.Message):
     GEAR_EXTERNAL_ID_FIELD_NUMBER: _ClassVar[int]
     GEAR_NAME_FIELD_NUMBER: _ClassVar[int]
     GEAR_UNKNOWN_FIELD_NUMBER: _ClassVar[int]
+    MULTISPORT_GROUP_FIELD_NUMBER: _ClassVar[int]
+    MULTISPORT_LEG_INDEX_FIELD_NUMBER: _ClassVar[int]
+    MULTISPORT_LEG_COUNT_FIELD_NUMBER: _ClassVar[int]
     type: ActivityType
     discipline: Discipline
     is_virtual: bool
@@ -503,7 +520,10 @@ class ActivitySourcePayload(_message.Message):
     gear_external_id: str
     gear_name: str
     gear_unknown: bool
-    def __init__(self, type: _Optional[_Union[ActivityType, str]] = ..., discipline: _Optional[_Union[Discipline, str]] = ..., is_virtual: _Optional[bool] = ..., is_ebike: _Optional[bool] = ..., provider_native_type: _Optional[str] = ..., is_commute: _Optional[bool] = ..., is_race: _Optional[bool] = ..., custom_subtype: _Optional[str] = ..., title: _Optional[str] = ..., description: _Optional[str] = ..., start_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., end_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., elapsed_duration: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., moving_duration: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., timezone: _Optional[str] = ..., summary: _Optional[_Union[ActivitySummary, _Mapping]] = ..., laps: _Optional[_Iterable[_Union[ActivityLap, _Mapping]]] = ..., stream_summary: _Optional[_Union[StreamSummary, _Mapping]] = ..., provider_segment_efforts: _Optional[_Iterable[_Union[ProviderSegmentEffort, _Mapping]]] = ..., provider_best_efforts: _Optional[_Iterable[_Union[ProviderBestEffort, _Mapping]]] = ..., extra: _Optional[_Mapping[str, str]] = ..., gear_external_id: _Optional[str] = ..., gear_name: _Optional[str] = ..., gear_unknown: _Optional[bool] = ...) -> None: ...
+    multisport_group: str
+    multisport_leg_index: int
+    multisport_leg_count: int
+    def __init__(self, type: _Optional[_Union[ActivityType, str]] = ..., discipline: _Optional[_Union[Discipline, str]] = ..., is_virtual: _Optional[bool] = ..., is_ebike: _Optional[bool] = ..., provider_native_type: _Optional[str] = ..., is_commute: _Optional[bool] = ..., is_race: _Optional[bool] = ..., custom_subtype: _Optional[str] = ..., title: _Optional[str] = ..., description: _Optional[str] = ..., start_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., end_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., elapsed_duration: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., moving_duration: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., timezone: _Optional[str] = ..., summary: _Optional[_Union[ActivitySummary, _Mapping]] = ..., laps: _Optional[_Iterable[_Union[ActivityLap, _Mapping]]] = ..., stream_summary: _Optional[_Union[StreamSummary, _Mapping]] = ..., provider_segment_efforts: _Optional[_Iterable[_Union[ProviderSegmentEffort, _Mapping]]] = ..., provider_best_efforts: _Optional[_Iterable[_Union[ProviderBestEffort, _Mapping]]] = ..., extra: _Optional[_Mapping[str, str]] = ..., gear_external_id: _Optional[str] = ..., gear_name: _Optional[str] = ..., gear_unknown: _Optional[bool] = ..., multisport_group: _Optional[str] = ..., multisport_leg_index: _Optional[int] = ..., multisport_leg_count: _Optional[int] = ...) -> None: ...
 
 class ActivityLap(_message.Message):
     __slots__ = ("index", "start_time", "elapsed_duration", "moving_duration", "distance_m", "avg_heart_rate_bpm", "max_heart_rate_bpm", "avg_power_w", "max_power_w", "avg_speed_mps", "avg_cadence", "elevation_gain_m", "label", "start_offset_s", "elevation_loss_m")
@@ -1118,12 +1138,14 @@ class UploadActivityRequest(_message.Message):
     def __init__(self, blob_id: _Optional[str] = ..., filename: _Optional[str] = ..., content_type: _Optional[str] = ..., type_hint: _Optional[_Union[ActivityType, str]] = ..., discipline_hint: _Optional[_Union[Discipline, str]] = ..., tags: _Optional[_Iterable[str]] = ...) -> None: ...
 
 class UploadActivityResponse(_message.Message):
-    __slots__ = ("job_id", "activity_id")
+    __slots__ = ("job_id", "activity_id", "activity_ids")
     JOB_ID_FIELD_NUMBER: _ClassVar[int]
     ACTIVITY_ID_FIELD_NUMBER: _ClassVar[int]
+    ACTIVITY_IDS_FIELD_NUMBER: _ClassVar[int]
     job_id: str
     activity_id: str
-    def __init__(self, job_id: _Optional[str] = ..., activity_id: _Optional[str] = ...) -> None: ...
+    activity_ids: _containers.RepeatedScalarFieldContainer[str]
+    def __init__(self, job_id: _Optional[str] = ..., activity_id: _Optional[str] = ..., activity_ids: _Optional[_Iterable[str]] = ...) -> None: ...
 
 class ListLapsRequest(_message.Message):
     __slots__ = ("activity_id",)
@@ -1232,6 +1254,18 @@ class ListActivitySegmentEffortsResponse(_message.Message):
     EFFORTS_FIELD_NUMBER: _ClassVar[int]
     efforts: _containers.RepeatedCompositeFieldContainer[ActivitySegmentEffort]
     def __init__(self, efforts: _Optional[_Iterable[_Union[ActivitySegmentEffort, _Mapping]]] = ...) -> None: ...
+
+class ListMultisportLegsRequest(_message.Message):
+    __slots__ = ("activity_id",)
+    ACTIVITY_ID_FIELD_NUMBER: _ClassVar[int]
+    activity_id: str
+    def __init__(self, activity_id: _Optional[str] = ...) -> None: ...
+
+class ListMultisportLegsResponse(_message.Message):
+    __slots__ = ("legs",)
+    LEGS_FIELD_NUMBER: _ClassVar[int]
+    legs: _containers.RepeatedCompositeFieldContainer[Activity]
+    def __init__(self, legs: _Optional[_Iterable[_Union[Activity, _Mapping]]] = ...) -> None: ...
 
 class ListSimilarActivitiesRequest(_message.Message):
     __slots__ = ("activity_id",)

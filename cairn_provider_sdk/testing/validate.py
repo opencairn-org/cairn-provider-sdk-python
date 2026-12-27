@@ -46,7 +46,11 @@ RESERVED_NUMERIC_METRIC_KEYS = frozenset(
 def validate_activity(ia: w.ImportedActivity) -> None:
     """Raise ValueError where core would reject the activity: a known type,
     end not before start, durations not negative, moving within elapsed, and
-    a loadable IANA zone. Discipline/type compatibility is core's merge logic."""
+    a loadable IANA zone. Discipline/type compatibility is core's merge logic.
+
+    Also where core would not link a leg of a multisport event (core 0.8):
+    the three multisport fields are set together, with the leg index from 1
+    up to the leg count."""
     if not ia.HasField("payload"):
         raise ValueError("payload is missing")
     p = ia.payload
@@ -65,6 +69,20 @@ def validate_activity(ia: w.ImportedActivity) -> None:
         zoneinfo.ZoneInfo(p.timezone)
     except (zoneinfo.ZoneInfoNotFoundError, ValueError) as e:
         raise ValueError(f"timezone {p.timezone!r} is not an IANA zone") from e
+    _check_multisport(p)
+
+
+def _check_multisport(p: a.ActivitySourcePayload) -> None:
+    """Core takes the three fields as one reference and drops it when it is
+    incomplete, which would leave the leg as an activity of its own."""
+    if not (p.multisport_group or p.multisport_leg_index or p.multisport_leg_count):
+        return
+    if not p.multisport_group:
+        raise ValueError("multisport_group is required with a multisport leg")
+    if not 1 <= p.multisport_leg_index <= p.multisport_leg_count:
+        raise ValueError(
+            f"multisport leg {p.multisport_leg_index} of {p.multisport_leg_count}: the index runs from 1 to the count"
+        )
 
 
 def validate_metric(im: w.ImportedMetric) -> None:
