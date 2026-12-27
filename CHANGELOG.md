@@ -8,6 +8,26 @@ major.minor tracks cairn-core. Dates are ISO-8601.
 
 ## [Unreleased]
 
+## [0.8.0] — 2026-12-27
+
+The contract of cairn-core 0.8: multisport. A multisport event (triathlon,
+duathlon, brick workout) is one activity per leg. Every leg is its own
+`ActivitySourcePayload` with its own external id; the legs share
+`multisport_group` and carry `multisport_leg_index` (from 1) and
+`multisport_leg_count`. The change-over between two legs is a payload of the
+new type `ACTIVITY_TYPE_TRANSITION`. Needs cairn-core 0.8.0 or later; a worker
+built on this release reports a release `v0.8.n`.
+
+### Added
+- `cairn/` regenerated from cairn-core v0.8.0: `ACTIVITY_TYPE_TRANSITION`,
+  `MultisportRef`, `Activity.multisport`, and `multisport_group`,
+  `multisport_leg_index` and `multisport_leg_count` on
+  `ActivitySourcePayload`.
+- `testing.validate_activity` checks the multisport fields the way core reads
+  them: all three together and the leg index from 1 up to the leg count. Core
+  drops an incomplete reference without an error, which leaves the leg as an
+  activity of its own; a test now fails instead.
+
 ## [0.7.2] — 2026-12-11
 
 Drop-in for 0.7.1, works with any core 0.7. Waiting out a rate limit no longer

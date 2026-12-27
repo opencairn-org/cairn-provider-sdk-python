@@ -34,13 +34,13 @@ carries the wheel the release workflow built, signed and attested; depend on it:
 
 ```toml
 [project]
-dependencies = ["cairn-provider-sdk>=0.7.2,<0.8"]
+dependencies = ["cairn-provider-sdk>=0.8.0,<0.9"]
 
 [tool.uv.sources]
-cairn-provider-sdk = { url = "https://github.com/opencairn-org/cairn-provider-sdk-python/releases/download/v0.7.2/cairn_provider_sdk-0.7.2-py3-none-any.whl" }
+cairn-provider-sdk = { url = "https://github.com/opencairn-org/cairn-provider-sdk-python/releases/download/v0.8.0/cairn_provider_sdk-0.8.0-py3-none-any.whl" }
 ```
 
-`uv lock` records the wheel's hash. A git source (`{ git = "…", tag = "v0.7.2" }`)
+`uv lock` records the wheel's hash. A git source (`{ git = "…", tag = "v0.8.0" }`)
 works too but needs git wherever the worker is built.
 
 Python 3.14; runtime dependencies are `nats-py`, `protobuf` and `requests`.
@@ -78,29 +78,10 @@ of this worker, with its tests; [docs/writing-a-worker.md](docs/writing-a-worker
 walks through every part of the contract the SDK covers and what a worker
 still owns.
 
-## Before release (lockstep with cairn-core v0.8.0)
-
-cairn-core v0.8.0 adds multisport to the worker contract. A multisport event
-(triathlon, duathlon, brick workout) is one activity per leg: every leg is its
-own `ActivitySourcePayload` with its own external id, and the legs share
-`multisport_group` (any string unique per event and account), with
-`multisport_leg_index` (from 1) and `multisport_leg_count`. The change-over
-between two legs is a payload of the new type `ACTIVITY_TYPE_TRANSITION`.
-The list below is what is left to do before the release that ships in step
-with core v0.8.0.
-
-- [ ] Regenerate the protocol stubs from cairn-core v0.8.0.
-- [ ] State core v0.8.0 as the minimum core version (this README and the
-      release notes).
-- [ ] Add the changes to `CHANGELOG.md`.
-- [ ] Expose `multisport_group`, `multisport_leg_index` and
-      `multisport_leg_count` on the activity payload the SDK builds.
-- [ ] Expose the activity type `ACTIVITY_TYPE_TRANSITION`.
-
 ## Versioning
 
 The SDK's **major.minor tracks cairn-core** ([ADR 0002](docs/adr/0002-release-lockstep-with-core.md),
-core's ADR 0005): SDK 0.7.x implements the 0.7 worker contract, and a worker
+core's ADR 0005): SDK 0.8.x implements the 0.8 worker contract, and a worker
 built on it reports a release of the same major.minor. Patch releases are
 free. The public API is checked against the previous tag with `griffe check`
 on every release; a breaking change in the Python API bumps the major.

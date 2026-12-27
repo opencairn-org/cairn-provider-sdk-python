@@ -28,6 +28,16 @@ def _set(field: str, value: object) -> Callable[[a.ActivitySourcePayload], None]
     return lambda p: setattr(p, field, value)
 
 
+def _leg(
+    group: str, index: int, count: int, kind: int = a.ACTIVITY_TYPE_RUN
+) -> Callable[[a.ActivitySourcePayload], None]:
+    def mutate(p: a.ActivitySourcePayload) -> None:
+        p.type = kind  # type: ignore[assignment]
+        p.multisport_group, p.multisport_leg_index, p.multisport_leg_count = group, index, count
+
+    return mutate
+
+
 @pytest.mark.parametrize(
     ("mutate", "want"),
     [
@@ -39,6 +49,13 @@ def _set(field: str, value: object) -> Callable[[a.ActivitySourcePayload], None]
         (lambda p: p.end_time.FromDatetime(T0 - timedelta(minutes=1)), "precedes"),
         (lambda p: p.elapsed_duration.FromTimedelta(timedelta(seconds=-1)), "negative"),
         (lambda p: p.moving_duration.FromTimedelta(timedelta(hours=2)), "exceeds"),
+        (_leg("tri-1", 2, 5), ""),
+        (_leg("tri-1", 5, 5, a.ACTIVITY_TYPE_TRANSITION), ""),
+        (_leg("", 1, 3), "multisport_group is required"),
+        (_leg("tri-1", 0, 3), "from 1 to the count"),
+        (_leg("tri-1", 4, 3), "from 1 to the count"),
+        (_leg("tri-1", 1, 0), "from 1 to the count"),
+        (_set("type", a.ACTIVITY_TYPE_TRANSITION), ""),
     ],
 )
 def test_validate_activity(mutate: Callable[[a.ActivitySourcePayload], None], want: str) -> None:
